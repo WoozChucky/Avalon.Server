@@ -10,6 +10,8 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer"/>
+    <!-- Above Microsoft.IdentityModel's 10.0.2 (GHSA-jhxf-6qff-p2jg). -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography"/>
     <!-- Emits the OpenAPI document during build so the docs site and the dashboard's
          drift check can read the contract without running the API. Build-only: it
          contributes nothing to the shipped output. -->
