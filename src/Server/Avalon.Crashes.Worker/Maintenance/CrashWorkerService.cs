@@ -1,4 +1,5 @@
 using Avalon.Crashes.Worker.Diagnostics;
+using Avalon.Crashes.Worker.Discovery;
 
 namespace Avalon.Crashes.Worker.Maintenance;
 
@@ -7,7 +8,8 @@ public interface ICrashWorkerRuntime
     Task MigrateAsync(CancellationToken ct);
     Task ValidateAsync(CancellationToken ct);
     Task CleanupAsync(CancellationToken ct);
-    Task DiscoverAsync(CancellationToken ct);
+    /// <summary>One discovery cycle; true when it queued a new report.</summary>
+    Task<bool> DiscoverAsync(CancellationToken ct);
     Task ProcessOneAsync(CancellationToken ct);
 }
 
@@ -78,20 +80,41 @@ public sealed class CrashWorkerService(ICrashWorkerRuntime runtime, CrashWorkerS
     private async Task IntakeAsync(bool discovery, CancellationToken ct)
     {
         await _firstPurge.Task.WaitAsync(ct);
+        TimeSpan idleWait = TimeSpan.Zero;
         while (!ct.IsCancellationRequested)
         {
             bool ready = discovery ? !state.Paused && state.DatabaseReady && state.ToolsReady : state.IntakeReady;
+            TimeSpan wait = discovery && ready ? CrashDiscoveryOptions.PollInterval : TimeSpan.FromSeconds(1);
             if (ready)
             {
                 try
                 {
-                    if (discovery) await runtime.DiscoverAsync(ct);
-                    else await runtime.ProcessOneAsync(ct);
+                    if (!discovery)
+                    {
+                        await runtime.ProcessOneAsync(ct);
+                    }
+                    // Upload notices queue new reports at once, so the poll is their safety net: while it finds nothing
+                    // its wait doubles up to the idle interval. Unready storage keeps the base interval, as this poll is
+                    // the probe that restores it.
+                    else if (await runtime.DiscoverAsync(ct) || !state.StorageReady)
+                    {
+                        idleWait = TimeSpan.Zero;
+                    }
+                    else
+                    {
+                        idleWait = idleWait == TimeSpan.Zero ? CrashDiscoveryOptions.PollInterval
+                            : idleWait * 2 < CrashDiscoveryOptions.IdlePollInterval ? idleWait * 2 : CrashDiscoveryOptions.IdlePollInterval;
+                        wait = idleWait;
+                    }
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
-                catch { state.DatabaseFailed(); }
+                catch
+                {
+                    state.DatabaseFailed();
+                    idleWait = TimeSpan.Zero;
+                }
             }
-            await Task.Delay(discovery && ready ? TimeSpan.FromMinutes(1) : TimeSpan.FromSeconds(1), time, ct);
+            await Task.Delay(wait, time, ct);
         }
     }
 }

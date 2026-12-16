@@ -9,17 +9,19 @@ public sealed class CrashDiscovery(ICrashObjectStore objects, ICrashDiscoverySto
 {
     private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
 
-    public async Task RunCycleAsync(DateTimeOffset now, CancellationToken ct)
+    /// <summary>One bounded listing cycle. Returns whether it queued a report the queue did not already hold.</summary>
+    public async Task<bool> RunCycleAsync(DateTimeOffset now, CancellationToken ct)
     {
         long startedAt = _timeProvider.GetTimestamp();
         now = now.ToUniversalTime();
         DiscoveryCursor cursor = await store.LoadAsync(ct).ConfigureAwait(false);
         var versions = cursor.Versions.Take(DiscoveryCursor.VersionBatchSize).ToList();
+        bool queued = false;
         // Root pagination progresses independently of uploads under any existing version.
         try
         {
             CrashObjectPage root = await objects.ListAsync("", "/", cursor.ContinuationToken, ct).ConfigureAwait(false);
-            await DiscoverPageAsync(root, now, startedAt, ct).ConfigureAwait(false);
+            queued = await DiscoverPageAsync(root, now, startedAt, ct).ConfigureAwait(false);
             string[] found = root.CommonPrefixes.Where(x => x.EndsWith('/') && CrashObjectKey.IsVersion(x[..^1]))
                 .Select(x => x[..^1]).Distinct(StringComparer.Ordinal).Take(DiscoveryCursor.VersionBatchSize).ToArray();
             cursor.DiscoveredVersions = found;
@@ -45,7 +47,8 @@ public sealed class CrashDiscovery(ICrashObjectStore objects, ICrashDiscoverySto
         // Flat inventory also sees nonconforming names and uploads under historical dates.
         while (used < CrashDiscoveryOptions.BackfillBudget && !inventoryComplete)
         {
-            inventoryComplete = await InventoryPageAsync(cursor, now, startedAt, ct).ConfigureAwait(false);
+            (inventoryComplete, bool inventoryQueued) = await InventoryPageAsync(cursor, now, startedAt, ct).ConfigureAwait(false);
+            queued |= inventoryQueued;
             used++;
         }
         int index = 0;
@@ -55,24 +58,27 @@ public sealed class CrashDiscovery(ICrashObjectStore objects, ICrashDiscoverySto
             {
                 if (inventoryComplete)
                     break;
-                inventoryComplete = await InventoryPageAsync(cursor, now, startedAt, ct).ConfigureAwait(false);
+                (inventoryComplete, bool inventoryQueued) = await InventoryPageAsync(cursor, now, startedAt, ct).ConfigureAwait(false);
+                queued |= inventoryQueued;
             }
             else
             {
                 DiscoveryVersion version = versions[index++ % versions.Count];
-                await RecentPageAsync(cursor, version, now, startedAt, ct).ConfigureAwait(false);
+                queued |= await RecentPageAsync(cursor, version, now, startedAt, ct).ConfigureAwait(false);
             }
             used++;
         }
+        return queued;
     }
 
-    private async Task<bool> InventoryPageAsync(DiscoveryCursor cursor, DateTimeOffset now, long startedAt, CancellationToken ct)
+    private async Task<(bool Complete, bool Queued)> InventoryPageAsync(DiscoveryCursor cursor, DateTimeOffset now, long startedAt, CancellationToken ct)
     {
         bool complete = false;
+        bool queued = false;
         try
         {
             CrashObjectPage page = await objects.ListAsync("", null, cursor.BackfillContinuationToken, ct).ConfigureAwait(false);
-            await DiscoverPageAsync(page, now, startedAt, ct).ConfigureAwait(false);
+            queued = await DiscoverPageAsync(page, now, startedAt, ct).ConfigureAwait(false);
             cursor.BackfillContinuationToken = page.NextContinuationToken;
             complete = page.NextContinuationToken is null;
             if (complete)
@@ -84,10 +90,10 @@ public sealed class CrashDiscovery(ICrashObjectStore objects, ICrashDiscoverySto
         }
         // A partial page failure never persists its next token. Restart replays durable inserts.
         await store.SaveAsync(cursor, ct).ConfigureAwait(false);
-        return complete;
+        return (complete, queued);
     }
 
-    private async Task RecentPageAsync(DiscoveryCursor cursor, DiscoveryVersion version, DateTimeOffset now, long startedAt, CancellationToken ct)
+    private async Task<bool> RecentPageAsync(DiscoveryCursor cursor, DiscoveryVersion version, DateTimeOffset now, long startedAt, CancellationToken ct)
     {
         var today = DateOnly.FromDateTime(now.UtcDateTime);
         if (version.RecentDate != today)
@@ -132,10 +138,11 @@ public sealed class CrashDiscovery(ICrashObjectStore objects, ICrashDiscoverySto
         }
         string? next;
         CrashObjectPage? page = null;
+        bool queued = false;
         try
         {
             page = await objects.ListAsync(prefix, version.Phase == 0 ? "/" : null, token, ct).ConfigureAwait(false);
-            await DiscoverPageAsync(page, now, startedAt, ct).ConfigureAwait(false);
+            queued = await DiscoverPageAsync(page, now, startedAt, ct).ConfigureAwait(false);
             next = page.NextContinuationToken;
         }
         catch (CrashContinuationTokenException)
@@ -178,16 +185,19 @@ public sealed class CrashDiscovery(ICrashObjectStore objects, ICrashDiscoverySto
         cursor.UpdatedVersions = [];
         cursor.DiscoveredDates = [];
         cursor.CompletedDates = [];
+        return queued;
     }
 
-    private async Task DiscoverPageAsync(CrashObjectPage page, DateTimeOffset now, long startedAt, CancellationToken ct)
+    private async Task<bool> DiscoverPageAsync(CrashObjectPage page, DateTimeOffset now, long startedAt, CancellationToken ct)
     {
+        bool queued = false;
         foreach (StoredCrashObject source in page.Objects)
         {
             ct.ThrowIfCancellationRequested();
             DateTimeOffset current = now + _timeProvider.GetElapsedTime(startedAt);
             if (source.LastModified.ToUniversalTime() > current.AddDays(-90))
-                await queue.DiscoverAsync(source, current, ct).ConfigureAwait(false);
+                queued |= await queue.DiscoverAsync(source, current, ct).ConfigureAwait(false);
         }
+        return queued;
     }
 }

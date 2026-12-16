@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Avalon.Crashes.Persistence;
 using Avalon.Crashes.Worker.Diagnostics;
 using Avalon.Crashes.Worker.Discovery;
@@ -191,6 +192,50 @@ public sealed class CrashWorkerHostShould
         await host.StopAsync(default);
     }
 
+    [Theory]
+    [InlineData("------", new[] { 1, 2, 4, 8, 10, 10 })]
+    [InlineData("---+--", new[] { 1, 2, 4, 1, 1, 2 })]
+    [InlineData("--x--", new[] { 1, 2, 1, 1, 2 })]
+    public async Task Should_slow_an_idle_discovery_poll_and_return_to_the_base_interval_on_a_new_report_or_a_storage_failure(
+        string cycles, int[] minutes)
+    {
+        // Each cycle: '-' finds nothing, '+' queues a new report, 'x' fails to list the bucket.
+        var clock = new DiscoveryClock();
+        var state = new CrashWorkerState(clock);
+        int cycle = 0;
+        var runtime = new Runtime(state)
+        {
+            Discover = () =>
+            {
+                char outcome = cycles[Math.Min(cycle++, cycles.Length - 1)];
+                state.StorageReady = outcome != 'x';
+                clock.Discovered();
+                return outcome == '+';
+            }
+        };
+        using var host = new CrashWorkerService(runtime, state, clock);
+        await host.StartAsync(default);
+        // Intake waits a second at a time until the first purge and tool validation make it ready.
+        using (var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3)))
+        {
+            while (clock.DiscoveryWaits.IsEmpty)
+            {
+                clock.Advance(TimeSpan.FromSeconds(1));
+                await Task.Delay(5, timeout.Token);
+            }
+        }
+        var waits = new List<TimeSpan>();
+        while (waits.Count < minutes.Length)
+        {
+            await UntilAsync(() => !clock.DiscoveryWaits.IsEmpty);
+            Assert.True(clock.DiscoveryWaits.TryDequeue(out TimeSpan wait));
+            waits.Add(wait);
+            clock.Advance(wait);
+        }
+        await host.StopAsync(default);
+        Assert.Equal(minutes.Select(x => TimeSpan.FromMinutes(x)), waits);
+    }
+
     private static async Task UntilAsync(Func<bool> predicate)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
@@ -214,12 +259,40 @@ public sealed class CrashWorkerHostShould
             Interlocked.Increment(ref Cleanups);
             return FailCleanup ? Task.FromException(new IOException("private database error")) : Task.CompletedTask;
         }
-        public Task DiscoverAsync(CancellationToken ct) { state.StorageReady = true; Interlocked.Increment(ref Discoveries); return Task.CompletedTask; }
+        public Func<bool>? Discover { get; init; }
+        public Task<bool> DiscoverAsync(CancellationToken ct)
+        {
+            Interlocked.Increment(ref Discoveries);
+            if (Discover is not null) return Task.FromResult(Discover());
+            state.StorageReady = true;
+            return Task.FromResult(false);
+        }
         public Task ProcessOneAsync(CancellationToken ct)
         {
             Assert.True(state.IntakeReady);
             Interlocked.Increment(ref Processing);
             return Process?.Invoke(ct) ?? Task.Delay(Timeout.Infinite, ct);
+        }
+    }
+
+    /// <summary>Records the wait the discovery loop asks for right after a cycle. A completed cycle continues on the
+    /// same thread into that wait's timer, so a thread-local mark tells it apart from the other loops' timers.</summary>
+    private sealed class DiscoveryClock : FakeTimeProvider
+    {
+#pragma warning disable IDE1006 // [ThreadStatic] fields take the t_ prefix, which a naming rule cannot select.
+        [ThreadStatic] private static bool t_discovered;
+#pragma warning restore IDE1006
+        public ConcurrentQueue<TimeSpan> DiscoveryWaits { get; } = new();
+        public void Discovered() => t_discovered = true;
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            ITimer timer = base.CreateTimer(callback, state, dueTime, period);
+            if (t_discovered)
+            {
+                t_discovered = false;
+                DiscoveryWaits.Enqueue(dueTime);
+            }
+            return timer;
         }
     }
 

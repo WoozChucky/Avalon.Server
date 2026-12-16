@@ -43,21 +43,23 @@ public sealed class CrashWorkerRuntime(CrashMigrator migrator, CrashRetentionSer
         }
     }
 
-    public async Task DiscoverAsync(CancellationToken ct)
+    public async Task<bool> DiscoverAsync(CancellationToken ct)
     {
         CrashProcessingBackoffState? observed = backoff.State;
-        if (observed is { } unavailable && unavailable.RetryAt > time.GetUtcNow()) return;
+        if (observed is { } unavailable && unavailable.RetryAt > time.GetUtcNow()) return false;
         try
         {
-            await discovery.RunCycleAsync(time.GetUtcNow(), ct);
+            bool found = await discovery.RunCycleAsync(time.GetUtcNow(), ct);
             state.StorageReady = true;
             backoff.Recovered(observed, CrashBackoffDependency.Discovery);
+            return found;
         }
         catch (CrashStorageException ex)
         {
             state.StorageReady = false;
             if (ex.Code == CrashFailureCode.AccessDenied) backoff.Degrade(ex.Code, time.GetUtcNow(), CrashBackoffDependency.Discovery);
             loggers.CreateLogger("Avalon.Crashes.Worker.Events").LogWarning("Worker dependency {reason}", ex.Code);
+            return false;
         }
     }
 
