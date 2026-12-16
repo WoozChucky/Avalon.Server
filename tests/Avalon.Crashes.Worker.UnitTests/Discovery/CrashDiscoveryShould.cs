@@ -24,6 +24,19 @@ public sealed class CrashDiscoveryShould
     }
 
     [Theory]
+    [InlineData("", "", false)]
+    [InlineData("known", "", false)]
+    [InlineData("known new", "new", true)]
+    public async Task Report_whether_a_cycle_queued_a_new_report(string listed, string unseen, bool expected)
+    {
+        StoredCrashObject[] objects = listed.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(x => Object(x)).ToArray();
+        var source = new Objects((_, delimiter, _) => delimiter is null ? new(objects, [], null) : new([], [], null));
+        // The queue answers whether a listed object is new; an object it already holds is not.
+        var queue = new Queue { IsNew = x => unseen.Split(' ').Contains(x.Key) };
+        Assert.Equal(expected, await new CrashDiscovery(source, new MemoryStore(), queue).RunCycleAsync(s_now, default));
+    }
+
+    [Theory]
     [InlineData("root")]
     [InlineData("inventory")]
     [InlineData("recent")]
@@ -257,6 +270,7 @@ public sealed class CrashDiscoveryShould
         public List<DateTimeOffset> DiscoveryTimes { get; } = [];
         public Action? OnDiscover { get; init; }
         public string? FailOn { get; set; }
+        public Func<StoredCrashObject, bool> IsNew { get; init; } = _ => true;
         public Task<bool> DiscoverAsync(StoredCrashObject source, DateTimeOffset now, CancellationToken ct)
         {
             if (source.Key == FailOn)
@@ -264,7 +278,7 @@ public sealed class CrashDiscoveryShould
             Seen.Add(source);
             DiscoveryTimes.Add(now);
             OnDiscover?.Invoke();
-            return Task.FromResult(true);
+            return Task.FromResult(IsNew(source));
         }
         public Task<CrashLease?> ClaimAsync(DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();
         public Task<bool> RenewAsync(CrashLease lease, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();

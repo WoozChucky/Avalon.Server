@@ -41,7 +41,7 @@ networkPolicy:
   # Approved monitoring peers; include node probe CIDRs if required by the cluster CNI.
   healthPeers: []
   # Who may POST /internal/crash/notice (#1252): the API's distribution pods. Empty: no notices arrive, the poll finds
-  # every report.
+  # every report, up to 10 minutes late while it is idle.
   noticePeers: []
 # OTLP gRPC; privacy filtering is enforced by the worker host. No arbitrary resource attributes.
 otel:
