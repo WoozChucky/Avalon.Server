@@ -67,7 +67,7 @@ Target framework: .NET 11 (`global.json`). The long notes — the local run (the
 | World server | `src/Server/Avalon.Server.World` | Tick loop host, connections, packet dispatch, world lifecycle |
 | Core world | `src/Server/Avalon.World` | Instances, entities, abilities, creatures and AI, parties, quests, auras, items, chat commands |
 | Modding API | `src/Server/Avalon.World.Public` | The future public surface for scripts and addons (see Working rules) |
-| Scripts | `src/Server/Avalon.World.Scripts`, `.Scripts.Abstractions` | Script compilation, loading and hot reload |
+| Scripts | `src/Server/Avalon.World.Scripts`, `.Scripts.Abstractions` | Script compilation, loading and hot reload (Development only unless `Scripts:HotReload:Enabled`) |
 | Map generation | `src/Server/Avalon.World.Generation` | Chunk layouts, pools, groups, procedural layout generation |
 | Combat maths | `src/Server/Avalon.Combat` | Pure combat rules shared by the world server, the API and the balance simulator; references `Avalon.Domain` only (`CombatAssemblyShould`) |
 | Hosting | `src/Server/Avalon.Hosting` | Host builder, the TCP server (`Networking/ServerBase`), telemetry |

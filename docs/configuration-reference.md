@@ -26,6 +26,7 @@ Hosts: **API** is `Avalon.Api`, with the API services that read the class in par
 | `GameAdmissionOptions`      | `Avalon.World.GameAuth`            | `World:Admission` (`ApiUrl`, `ServerId`, `ClientCertificatePath`, `ClientKeyPath`; `WorldId` from `Game:WorldId`) | World | `ValidateOnStart`: a fixed HTTPS origin, a server id and the workload client certificate with its key (PEM, issued by the Avalon CA; the API's certificate is checked against the CA in `Hosting:Security:CaCertificatePath`). See [game server admission](steam-authentication-workloads.md#world-transport-and-coordinated-protocol-cutover) |
 | `AdmissionSourceOptions`    | `Avalon.World.GameAuth`            | `World:Admission` (`MaxInFlightPerSource`, `MaxInFlightPerIPv6Block`, `MaxPerSourcePerMinute`, `MaxPerIPv6BlockPerMinute`, `ExemptSources`), the per-source budget on admissions (#1052) | World | `ValidateOnStart`: the caps 1 to 128, the rates 1 to 60,000 and 240,000, each IPv6 block limit at least the source's; each exempt entry by `AdmissionSourceValidation`. See [World Admission Budget](#world-admission-budget) |
 | `GameConfiguration`         | `Avalon.World.Configuration`       | `Game` | World | `ValidateOnStart` (`WorldId` also required by a post-configure step) |
+| `ScriptHotReloadOptions`    | `Avalon.World.Scripts.Abstractions` | `Scripts:HotReload` (`Enabled`, `Directory`) | World | Not validated; `Enabled` unset is filled in from the host environment. See [Script Hot Reload](#script-hot-reload-scripthotreloadoptions) |
 | `RegenConfiguration`        | `Avalon.Combat`                    | `Regen` | World | `ValidateOnStart` (each key in its range). See [Regeneration and Ward](#regeneration-and-ward-regenconfiguration) |
 | `WorldShutdownConfiguration` | `Avalon.World.Configuration`     | `World:Shutdown` | World | `ValidateOnStart` (both required; `DrainTime` 0 to 1 h, `SaveMargin` 21 s to 1 h). See [World Shutdown Drain](#world-shutdown-drain) |
 | `TokenValidationConfig`     | `Avalon.Api.Hosting.Config`        | `Application:Authentication`: `SigningKey`, `SigningKeyId`, `ValidationKeys`, `Issuer`, `Audience`, `ValidateIssuer`, `ValidateAudience`, `ClockSkewInMinutes` | API (every service) | By hand while the host is built: the token keys (`JwtKeys.Create`, see [REST API JWT Signing Key](#rest-api-jwt-signing-key)) |
@@ -219,7 +220,7 @@ Section in `appsettings.json`: `"Game"` (World server only)
 | `PlayerRadius`                   | float  | `2000`     | Currently unused by the simulation |
 | `MaxCharactersPerAccount`        | ushort | `5`        | Rejects character creation beyond this count |
 | `CharacterLoadTimeoutSeconds`    | int    | `15`       | How long a pending character select may wait before it is cancelled |
-| `ScriptHotReloadIntervalSeconds` | int    | `5`        | Poll interval for `IScriptHotReloader` |
+| `ScriptHotReloadIntervalSeconds` | int    | `5`        | Poll interval for `IScriptHotReloader`; with [script hot reload](#script-hot-reload-scripthotreloadoptions) off, every poll finds nothing |
 | `ExperienceBandDecay`            | float  | `0.75`     | Experience multiplier per level the player is outside the map's level band. Range `0.01`–`1.0` |
 | `CreatureLocomotion`             | enum   | `Waypoint` | `Waypoint` or `Crowd` — see below |
 | `CrowdIncludesPlayers`           | bool   | `false`    | Registers players as crowd obstacles so creatures steer around them. Ignored under `Waypoint` |
@@ -358,6 +359,26 @@ character stat scaling exist to compensate.
 `MeleeSlotRadius` **must not exceed the creature attack range** (`CreatureCombatScript.AttackRange`, currently `1.5`). Set it higher and creatures walk to their slot, arrive, and stand outside attack range dealing no damage. The range attribute permits it, so the World server logs a warning at instance construction naming both values.
 
 The slot count is bounded by the ring's circumference. At radius `1.5` there are about `9.42` units of ring; with a `1.2` agent diameter (twice the default `CreatureAgentRadius`), six slots leave `1.57` between adjacent centres, while eight leave `1.18` — narrower than one creature.
+
+---
+
+## Script Hot Reload (`ScriptHotReloadOptions`)
+
+Section in `appsettings.json`: `"Scripts:HotReload"` (World server only). Hot reload compiles every C# file in its
+directory and loads the `AiScript` types into the running world ([world simulation](world-simulation.md)), so it is a
+**development feature: on in Development, off in every other environment**, production included. Off, the world server
+creates and watches nothing on disk and compiles or loads no script at runtime, so it runs on a read-only root
+filesystem; the reloader the world starts still starts, and every poll finds nothing. The world server logs once at
+startup whether it is on, and the directory it watches when it is. Read once, when the world server starts.
+
+| Key         | Type   | Default            | Description |
+|-------------|--------|--------------------|-------------|
+| `Enabled`   | bool?  | unset              | `true` or `false` turns hot reload on or off in any environment; unset, it is on only when the host environment is `Development` |
+| `Directory` | string | `Scripts/HotReload` | The directory watched (and created when hot reload is on), relative to the working directory unless absolute; built with the platform's separator |
+
+To turn it on outside Development, for example on a test world: `Scripts__HotReload__Enabled=true` in the
+environment, with `Scripts__HotReload__Directory` pointing at a writable directory when the root filesystem is
+read-only.
 
 ---
 

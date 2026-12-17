@@ -8,6 +8,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Emit;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Avalon.World.Scripts.Abstractions;
 
@@ -23,11 +24,13 @@ public interface IScriptCompiler
     void Stop();
 }
 
-public class ScriptCompiler : IScriptCompiler
+/// <summary>
+/// Watches the hot-reload directory (<see cref="ScriptHotReloadOptions" />) and compiles every script in it whenever one
+/// changes. Only when hot reload is on: off (outside Development by default) it creates and watches nothing, never
+/// raises <see cref="ScriptCompiled" />, and <see cref="Start" /> and <see cref="Stop" /> do nothing.
+/// </summary>
+public sealed class ScriptCompiler : IScriptCompiler, IDisposable
 {
-    private const string ScriptsPath = "Scripts\\HotReload";
-
-    //private const string ScriptsPath = "C:\\dev\\Avalon.Server\\src\\Server\\Avalon.World\\Scripts\\Creatures";
     private const string ScriptExtension = ".cs";
     private const int DebounceDelayMs = 500; // Delay in milliseconds to wait before compiling the script
 
@@ -65,16 +68,24 @@ public class ScriptCompiler : IScriptCompiler
     private readonly ConcurrentDictionary<string, DateTime> _debounceDictionary = new(StringComparer.Ordinal);
 
     private readonly ILogger<ScriptCompiler> _logger;
-    private readonly FileSystemWatcher _watcher;
+    private readonly FileSystemWatcher? _watcher;
     private bool _firstRun = true;
 
-    public ScriptCompiler(ILoggerFactory loggerFactory)
+    public ScriptCompiler(ILoggerFactory loggerFactory, IOptions<ScriptHotReloadOptions> options)
     {
         _logger = loggerFactory.CreateLogger<ScriptCompiler>();
 
-        string path = Path.Combine(Directory.GetCurrentDirectory(), ScriptsPath);
-        //var path = Path.Combine("C:\\dev\\Avalon.Server\\src\\Server\\Avalon.World\\Scripts\\Creatures");
+        ScriptHotReloadOptions settings = options.Value;
+        if (settings.Enabled != true)
+        {
+            _logger.LogInformation("Script hot reload is off: no script is compiled or loaded from disk ({Setting})",
+                $"{ScriptHotReloadOptions.Section}:{nameof(ScriptHotReloadOptions.Enabled)}");
+            return;
+        }
+
+        string path = settings.FullDirectory;
         Directory.CreateDirectory(path);
+        WatchedDirectory = path;
 
         _watcher = new FileSystemWatcher(path, $"*{ScriptExtension}")
         {
@@ -87,6 +98,8 @@ public class ScriptCompiler : IScriptCompiler
         _watcher.Created += OnScriptChanged;
         _watcher.Deleted += OnScriptChanged;
         _watcher.Renamed += OnScriptChanged;
+
+        _logger.LogInformation("Script hot reload is on, watching {Directory}", path);
     }
 
     /// <summary>
@@ -95,9 +108,22 @@ public class ScriptCompiler : IScriptCompiler
     /// </summary>
     public event ScriptCompiledEventHandler? ScriptCompiled;
 
-    public void Start() => _watcher.EnableRaisingEvents = true;
+    /// <summary>The full path of the directory watched; null when hot reload is off.</summary>
+    public string? WatchedDirectory { get; }
 
-    public void Stop() => _watcher.EnableRaisingEvents = false;
+    public void Start()
+    {
+        if (_watcher is not null)
+            _watcher.EnableRaisingEvents = true;
+    }
+
+    public void Stop()
+    {
+        if (_watcher is not null)
+            _watcher.EnableRaisingEvents = false;
+    }
+
+    public void Dispose() => _watcher?.Dispose();
 
     private void OnScriptChanged(object sender, FileSystemEventArgs e) => Debounce(e.FullPath);
 
@@ -138,7 +164,7 @@ public class ScriptCompiler : IScriptCompiler
     private async Task<CompiledScripts?> GenerateAssemblyAsync()
     {
         var sw = Stopwatch.StartNew();
-        string[] files = Directory.GetFiles(ScriptsPath, $"*{ScriptExtension}", SearchOption.AllDirectories);
+        string[] files = Directory.GetFiles(WatchedDirectory!, $"*{ScriptExtension}", SearchOption.AllDirectories);
         List<string> sources = [];
 
         foreach (string file in files)
