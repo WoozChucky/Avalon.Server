@@ -121,11 +121,11 @@ jobs:
         with:
           version: v0.77.0
           cache: true
-      # Trivy's vulnerability database is rebuilt every six hours: one cache entry per six hours, so each job
-      # downloads it at most once, and only the first job of each six hours.
+      # One cache entry per day (each is about 106 MB): a job restores the newest one, and Trivy downloads the
+      # database again only when the restored copy is older than its six-hour refresh (about a second).
       - name: Database cache key
         id: trivy-db
-        run: echo "key=trivy-db-$(date -u +%Y%m%d)-$(( 10#$(date -u +%H) / 6 ))" >> "$GITHUB_OUTPUT"
+        run: echo "key=trivy-db-$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
       - name: Cache Trivy's database
         uses: actions/cache@v6
         with:
@@ -177,3 +177,5 @@ jobs:
           cache: true
       - name: Scan the charts
         run: bash tools/ci/trivy-charts.sh
+      - name: Scan the Dockerfiles
+        run: bash tools/ci/trivy-dockerfiles.sh

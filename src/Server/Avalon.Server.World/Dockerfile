@@ -7,4 +7,6 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-ins
 EXPOSE 21001
 WORKDIR /app
 COPY ./out/ .
+# The base image's non-root user (1654); the charts run it as that user too.
+USER $APP_UID
 ENTRYPOINT ["dotnet", "AvalonWorldServer.dll"]
