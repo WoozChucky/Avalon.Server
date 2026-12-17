@@ -1,7 +1,7 @@
 # All state belongs to the generated Compose project. No published ports or external volumes.
 services:
   postgres:
-    image: postgres:19@sha256:bb6e70add742cd868fb62cb3b2f67d1dd2bdd2b65a521e778420748753687c60
+    image: postgres:19@sha256:ffa9a6909478743bc0d0ad74a0540bba05b2986730665aa4ad8b092ec0422553
     command: [postgres, -p, "5433"]
     env_file: ${CRASHES_RUN_DIR:?}/postgres.env
     volumes: [postgres:/var/lib/postgresql]
