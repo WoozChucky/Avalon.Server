@@ -38,6 +38,18 @@
       "depNameTemplate": "mcr.microsoft.com/dotnet/aspnet",
       "datasourceTemplate": "docker",
       "versioningTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "The Trivy version the pull-request scans install (setup-trivy's version input), the same Trivy as the cluster's trivy-operator. Non-major updates merge themselves like the rest; majors wait for a look.",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/[^/]+\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "uses: aquasecurity/setup-trivy@[^\\n]*\\n\\s+with:\\n\\s+version: (?<currentValue>v\\d+\\.\\d+\\.\\d+)"
+      ],
+      "depNameTemplate": "aquasecurity/trivy",
+      "datasourceTemplate": "github-releases"
     }
   ],
   "packageRules": [
