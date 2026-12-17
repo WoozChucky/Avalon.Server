@@ -439,12 +439,17 @@ spec:
             - name: Application__MapAssets__ChunkAssetRoot
               value: {{ .Values.mapAssets.chunkAssetRoot | quote }}
             {{- end }}
-          {{- if $identity }}
           volumeMounts:
+            # Writable under the read-only root filesystem (securityContext in values.yaml).
+            - name: tmp
+              mountPath: /tmp
+            - name: home
+              mountPath: /home/app
+            {{- if $identity }}
             - name: api-admission-credentials
               mountPath: /run/avalon-auth/api-workload
               readOnly: true
-          {{- end }}
+            {{- end }}
           ports:
             {{- if $identity }}
             - name: game-internal
@@ -483,8 +488,12 @@ spec:
             failureThreshold: 3
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
-      {{- if $identity }}
       volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: home
+          emptyDir: {}
+        {{- if $identity }}
         - name: api-admission-credentials
           secret:
             secretName: {{ .Values.gameAdmission.tlsExistingSecret | quote }}
@@ -495,5 +504,5 @@ spec:
                 path: tls.key
               - key: ca.crt
                 path: ca.crt
-      {{- end }}
+        {{- end }}
 {{- end }}

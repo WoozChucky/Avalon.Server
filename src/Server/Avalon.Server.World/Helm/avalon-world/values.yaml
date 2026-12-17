@@ -129,8 +129,22 @@ imagePullSecrets: []
 nameOverride: ""
 fullnameOverride: ""
 podAnnotations: {}
-podSecurityContext: {}
-securityContext: {}
+# Restricted Pod Security (Kubernetes' restricted profile) by default: the .NET image's own non-root user (app, 1654),
+# no privilege escalation, no capabilities and a read-only root filesystem. The server writes only to /tmp (the
+# navmesh builder's temporary files) and to its HOME, /home/app, each an emptyDir the chart mounts. Helm merges these
+# maps with a release's own, so a release that sets some of the keys keeps the others; set a key to null to drop it.
+# Trivy's chart scan on every pull request (dotnet-pr.yml) fails a change that weakens them.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1654
+  runAsGroup: 1654
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
 
 service:
   # LoadBalancer on k3s binds the port on the node (ServiceLB).

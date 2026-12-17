@@ -293,8 +293,10 @@ shape() {
 HOMELAB=(--values ci/homelab-values.yaml)
 # A Windows checkout holds the chart with CRLF line ends; compare what it says, not how lines end.
 render() { helm template t . "$@" | tr -d '\r'; }
-# Add the explicit disabled crash feature to the pre-feature homelab snapshot.
-EXPECTED=$({ tr -d '\r' < ci/homelab-render.txt; echo 'env Application__Crashes__Enabled="false"'; } | LC_ALL=C sort)
+# Add the explicit disabled crash feature, and the writable /tmp and HOME every pod mounts under its read-only root
+# filesystem, to the pre-feature homelab snapshot.
+EXPECTED=$({ tr -d '\r' < ci/homelab-render.txt; echo 'env Application__Crashes__Enabled="false"'
+             echo 'mount /tmp'; echo 'mount /home/app'; } | LC_ALL=C sort)
 
 # The release homelab runs names no services: it must render exactly what it rendered before the split
 # (ci/homelab-render.txt, taken from the chart before #794), one process running all four services, with
@@ -329,6 +331,7 @@ expected_for() {
   while IFS= read -r line; do
     case "$line" in
       "env "*) rest=${line#env }; [[ " $(owners "${rest%%[= ]*}") " == *" $service "* ]] && echo "$line" ;;
+      "mount /tmp"|"mount /home/app") echo "$line" ;;
       "port game-internal "*|"service-port game-internal "*|"mount "*|"volume "*) [ "$service" = identity ] && echo "$line" ;;
       *) echo "$line" ;;
     esac

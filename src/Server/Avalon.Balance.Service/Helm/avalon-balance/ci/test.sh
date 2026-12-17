@@ -8,6 +8,7 @@ helm lint . --set sharedSecret="$SECRET"
 
 out=$(helm template t . --set existingSecret=avalon-balance)
 grep -q "kind: Deployment" <<<"$out"                                        || { echo "not a Deployment"; exit 1; }
+grep -q "mountPath: /tmp" <<<"$out" && grep -q "mountPath: /home/app" <<<"$out" || { echo "the read-only root filesystem needs a writable /tmp and HOME"; exit 1; }
 grep -q "kind: Service" <<<"$out" && grep -q "type: ClusterIP" <<<"$out"    || { echo "not a ClusterIP Service"; exit 1; }
 grep -q 'image: "ghcr.io/woozchucky/avalon-server/balance:0.0.0-dev"' <<<"$out" || { echo "tag must default to appVersion"; exit 1; }
 grep -q "replicas: 1$" <<<"$out"                                            || { echo "must run one replica (the queue is in memory)"; exit 1; }
