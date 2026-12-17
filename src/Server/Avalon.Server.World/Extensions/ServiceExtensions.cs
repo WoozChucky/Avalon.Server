@@ -209,8 +209,7 @@ public static class ServiceExtensions
         services.AddSingleton<IDoodadPlacementService, DoodadPlacementService>();
         services.AddSingleton<IChunkLayoutInstanceFactory, ChunkLayoutInstanceFactory>();
         // Scripting
-        services.AddSingleton<IScriptCompiler, ScriptCompiler>();
-        services.AddSingleton<IScriptHotReloader, ScriptHotReloader>();
+        services.AddScriptHotReload();
         services.AddSingleton<IScriptDatabase, ScriptDatabase>();
 
         // The daily, weekly and monthly quest reset clock (#710), advanced once per tick.
@@ -291,6 +290,21 @@ public static class ServiceExtensions
         services.AddSingleton<ReloadRequestHandler>();
         services.AddSingleton<ScriptCatalogPublisher>();
 
+        return services;
+    }
+
+    /// <summary>
+    /// The script compiler and hot reloader. Hot reload compiles and loads every C# file put in its directory, so it is
+    /// on in Development and off in every other environment unless <c>Scripts:HotReload:Enabled</c> says otherwise; off,
+    /// the compiler creates and watches nothing (a world runs on a read-only root filesystem) and the reloader the world
+    /// starts never reloads anything.
+    /// </summary>
+    public static IServiceCollection AddScriptHotReload(this IServiceCollection services)
+    {
+        services.AddOptions<ScriptHotReloadOptions>().BindConfiguration(ScriptHotReloadOptions.Section)
+            .PostConfigure<IHostEnvironment>((options, environment) => options.Enabled ??= environment.IsDevelopment());
+        services.AddSingleton<IScriptCompiler, ScriptCompiler>();
+        services.AddSingleton<IScriptHotReloader, ScriptHotReloader>();
         return services;
     }
 
