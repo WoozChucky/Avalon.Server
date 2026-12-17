@@ -79,6 +79,77 @@ jobs:
           dotnet restore src/Server/Avalon.Crashes.Worker/Avalon.Crashes.Worker.csproj -r linux-x64
           dotnet publish src/Server/Avalon.Crashes.Worker/Avalon.Crashes.Worker.csproj -c Release -r linux-x64 --self-contained false --no-restore -p:UseAppHost=false -o src/Server/Avalon.Crashes.Worker/out
 
+  # The four server images, built as the dev and release builds build them (publish-server, without the push), and
+  # scanned with Trivy: a CRITICAL or HIGH vulnerability that has a fix fails the pull request, unless
+  # .trivyignore.yaml lists it. Beside build, so it adds little to a pull request's time.
+  images:
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 11.0.x
+      - name: Cache NuGet packages
+        # Not on the k3s runners: their NuGet folder persists (/cache/nuget, homelab docs/ci-runners.md), and this cache is 1.9 GB to download.
+        if: vars.CI_RUNNER == ''
+        uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/Directory.*.props', 'global.json') }}
+          restore-keys: |
+            nuget-${{ runner.os }}-
+      - name: Restore the servers
+        run: |
+          set -euo pipefail
+          for p in src/Server/Avalon.Server.World/Avalon.Server.World.csproj \
+                   src/Server/Avalon.Api/Avalon.Api.csproj src/Server/Avalon.Balance.Service/Avalon.Balance.Service.csproj; do
+            dotnet restore "$p"
+          done
+          dotnet restore src/Server/Avalon.Crashes.Worker/Avalon.Crashes.Worker.csproj -r linux-x64
+      - name: Build the images
+        uses: ./.github/actions/publish-server
+        with:
+          version: pr-${{ github.event.pull_request.number }}
+          push: "false"
+      # The version the cluster's trivy-operator runs, so a pull request and the running images are judged alike.
+      - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with:
+          version: v0.77.0
+          cache: true
+      # Trivy's vulnerability database is rebuilt every six hours: one cache entry per six hours, so each job
+      # downloads it at most once, and only the first job of each six hours.
+      - name: Database cache key
+        id: trivy-db
+        run: echo "key=trivy-db-$(date -u +%Y%m%d)-$(( 10#$(date -u +%H) / 6 ))" >> "$GITHUB_OUTPUT"
+      - name: Cache Trivy's database
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/trivy
+          key: ${{ steps.trivy-db.outputs.key }}
+          restore-keys: |
+            trivy-db-
+      - name: Scan the images
+        env:
+          VERSION: pr-${{ github.event.pull_request.number }}
+        run: |
+          set -uo pipefail
+          failed=()
+          for name in world api balance crashes; do
+            image="ghcr.io/woozchucky/avalon-server/$name:$VERSION"
+            echo "Scanning $image"
+            trivy image --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 \
+              --ignorefile .trivyignore.yaml --no-progress "$image" || failed+=("$name")
+          done
+          if [[ ${#failed[@]} -gt 0 ]]; then
+            echo "::error::fixable CRITICAL or HIGH vulnerabilities in: ${failed[*]} (fix them, or list them with a reason and an expiry in .trivyignore.yaml)"
+            exit 1
+          fi
+
   charts:
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     permissions:
@@ -98,3 +169,11 @@ jobs:
             bash "$t"
             echo "::endgroup::"
           done
+      # Trivy's misconfiguration checks on each chart's render: a HIGH or CRITICAL finding fails the pull request,
+      # unless .trivyignore.yaml lists it.
+      - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with:
+          version: v0.77.0
+          cache: true
+      - name: Scan the charts
+        run: bash tools/ci/trivy-charts.sh

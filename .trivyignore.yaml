@@ -1,0 +1,9 @@
+# Findings the Trivy gates on pull requests accept for now (dotnet-pr.yml: the image scan, job images, and the chart
+# scan, tools/ci/trivy-charts.sh). Fix rather than list: a newer base image, the upgrade in each Dockerfile, a package
+# bump or a chart default. An entry is the last resort, and each one needs
+#  - id: the CVE or check (e.g. CVE-2026-12345, KSV-0014), narrowed with paths or purls where it can be;
+#  - statement: why it is accepted, and what ends it;
+#  - expired_at: a date at most three months out, after which Trivy reports the finding again and the gate fails.
+# Format: https://trivy.dev/latest/docs/configuration/filtering/#trivyignoreyaml
+vulnerabilities: []
+misconfigurations: []

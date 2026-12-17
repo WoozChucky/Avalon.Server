@@ -18,6 +18,7 @@ for k in Database__Auth Database__Characters Database__World Cache__Password; do
   grep -A1 "name: ${k}" <<<"$out" | grep -q "valueFrom"                     || { echo "$k must come from the Secret"; exit 1; }
 done
 grep -q "tcpSocket" <<<"$out"                                               || { echo "tcp probes missing"; exit 1; }
+grep -q "mountPath: /tmp" <<<"$out" && grep -q "mountPath: /home/app" <<<"$out" || { echo "the read-only root filesystem needs a writable /tmp and HOME"; exit 1; }
 grep -q "startupProbe:" <<<"$out"                                           || { echo "startupProbe missing"; exit 1; }
 
 if helm template t . "${AUTHENTICATION[@]}" --set existingSecret=x >/dev/null 2>&1; then

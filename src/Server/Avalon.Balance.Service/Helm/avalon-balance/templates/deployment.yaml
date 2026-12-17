@@ -73,6 +73,12 @@ spec:
             {{- end }}
             - name: ASPNETCORE_ENVIRONMENT
               value: {{ .Values.environment | quote }}
+          volumeMounts:
+            # Writable under the read-only root filesystem (securityContext in values.yaml).
+            - name: tmp
+              mountPath: /tmp
+            - name: home
+              mountPath: /home/app
           ports:
             - name: http
               containerPort: {{ .Values.service.port }}
@@ -96,3 +102,8 @@ spec:
             failureThreshold: 3
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: home
+          emptyDir: {}
