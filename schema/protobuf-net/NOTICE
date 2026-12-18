@@ -18,5 +18,5 @@ copy to its original automatically, because there is no original to fetch from t
 so VendoredBclSchemaShould in tests/Avalon.Shared.UnitTests fails on the upgrade instead,
 which is the moment that reading is worth doing.
 
-Vendored-From: protobuf-net 3.4.51
-Upstream-Commit: d3112d3a3f8e9506edaafa93e869da2de3085180
+Vendored-From: protobuf-net 3.4.52
+Upstream-Commit: 6c9eaf9727e5478a8fc3de9660bfee91a9610b39
