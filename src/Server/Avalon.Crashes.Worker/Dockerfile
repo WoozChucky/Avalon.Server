@@ -1,6 +1,6 @@
 # Context: this worker project, after dotnet publish -o ./out (never repository-root out/).
 # Reuse the canonical verified releases and licenses; no second set of native pins.
-FROM python:3.15-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d AS native
+FROM python:3.15-slim@sha256:edf7a1601bb0a16398470e692a3461bd80d83507b1ca2b7a2715382d867478b4 AS native
 COPY native/ /native/
 RUN bash /native/install.sh /opt/avalon-native
 
