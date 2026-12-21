@@ -4,7 +4,7 @@ FROM python:3.15-slim@sha256:614f36057c9e5cc2d5e0f537d9e6986170e27bc010d05aefe96
 COPY native/ /native/
 RUN bash /native/install.sh /opt/avalon-native
 
-FROM mcr.microsoft.com/dotnet/aspnet:11.0@sha256:5cc5fe85eb117efd296c76547c44d24ff2aea1e90000a881f0a1c15748efda60
+FROM mcr.microsoft.com/dotnet/aspnet:11.0@sha256:7307feb1b08419ff3d001b9f0280fbc090f5ec31f8de3caddac5b460e9e284a9
 # util-linux provides setsid/prlimit; libstdc++/libgcc and OpenSSL satisfy the locked GNU tools. The upgrade takes
 # Ubuntu's fixes published since the base image was built, and pebble (the Ubuntu base's service manager, never run
 # here) goes, as in the other server images.
