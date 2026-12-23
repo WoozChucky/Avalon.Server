@@ -63,7 +63,7 @@ public class PacketEncoderPrepareShould
         [ProtoMember(4)] public PreparedItem<TMark>? Item { get; set; }
         [ProtoMember(5)] public List<PreparedItem<TMark>>? Items { get; set; }
         [ProtoMember(6)] public DateTime When { get; set; }
-        [ProtoMember(7)] public byte[]? Bytes { get; set; }
+        [ProtoMember(7, OverwriteList = true)] public byte[]? Bytes { get; set; }
     }
 
     /// <summary>

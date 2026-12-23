@@ -25,7 +25,7 @@ public sealed class SGameAdmissionPacket : Packet
     /// The connection's own public key, on an acceptance from a world that seals; empty from a world that does not, which
     /// runs no key exchange (#878), and on a refusal.
     /// </summary>
-    [ProtoMember(1)] public byte[] PublicKey { get; set; } = [];
+    [ProtoMember(1, OverwriteList = true)] public byte[] PublicKey { get; set; } = [];
     [ProtoMember(2)] public GameAdmissionResult Result { get; set; }
 
     /// <summary>
