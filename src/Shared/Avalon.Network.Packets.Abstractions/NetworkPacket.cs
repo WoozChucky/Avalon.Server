@@ -7,7 +7,7 @@ public class NetworkPacket
 {
     // The wire contract stays as it is: IsRequired would change what is serialized (WireSchemaShould pins it).
     [ProtoMember(1)] public NetworkPacketHeader Header { get; set; }
-    [ProtoMember(2)] public byte[] Payload { get; set; } = [];
+    [ProtoMember(2, OverwriteList = true)] public byte[] Payload { get; set; } = [];
 
     public int Size => Header.Size + (Payload?.Length ?? 0);
 

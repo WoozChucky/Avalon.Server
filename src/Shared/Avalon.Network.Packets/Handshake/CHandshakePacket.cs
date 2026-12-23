@@ -12,7 +12,7 @@ public class CHandshakePacket : Packet
     public static NetworkProtocol Protocol = NetworkProtocol.Tcp;
     public static NetworkPacketFlags Flags = NetworkPacketFlags.Encrypted;
 
-    [ProtoMember(1)] public byte[] HandshakeData { get; set; }
+    [ProtoMember(1, OverwriteList = true)] public byte[] HandshakeData { get; set; }
 
     public static NetworkPacket Create(byte[] handshakeData, EncryptFunc encryptFunc)
     {

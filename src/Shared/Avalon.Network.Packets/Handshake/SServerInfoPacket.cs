@@ -17,7 +17,7 @@ public class SServerInfoPacket : Packet
     public static NetworkProtocol Protocol = NetworkProtocol.Tcp;
 
     [ProtoMember(1)] public uint ServerVersion { get; set; }
-    [ProtoMember(2)] public byte[] PublicKey { get; set; }
+    [ProtoMember(2, OverwriteList = true)] public byte[] PublicKey { get; set; }
     [ProtoMember(3)] public ServerInfoResult Result { get; set; }
 
     public static OutboundPacket Create(uint serverVersion, byte[] publicKey, PacketEncoder encoder)

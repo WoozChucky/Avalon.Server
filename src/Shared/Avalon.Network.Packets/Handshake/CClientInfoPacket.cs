@@ -12,7 +12,7 @@ public class CClientInfoPacket : Packet
     public static NetworkProtocol Protocol = NetworkProtocol.Tcp;
     public static NetworkPacketFlags Flags = NetworkPacketFlags.ClearText;
 
-    [ProtoMember(1)] public byte[]? PublicKey { get; set; }
+    [ProtoMember(1, OverwriteList = true)] public byte[]? PublicKey { get; set; }
 
     public static NetworkPacket Create(byte[] publicKey)
     {
