@@ -1,5 +1,5 @@
 # Native acceptance image; the worker runtime will consume the same tools/lock.
-FROM python:3.15-slim@sha256:614f36057c9e5cc2d5e0f537d9e6986170e27bc010d05aefe969ab3e11da9f5f
+FROM python:3.15-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a
 COPY src/Server/Avalon.Crashes.Worker/native /native
 RUN bash /native/install.sh /opt/avalon-native
 ENV PATH="/opt/avalon-native:${PATH}" HOME=/tmp
